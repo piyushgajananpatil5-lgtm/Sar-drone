@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <title>Aegis Field Console — SAR Drone Operations</title>
+
+    <meta
+      name="description"
+      content="Autonomous SAR drone operations console"
+    />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+
+    <link
+      href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+
+    <link rel="stylesheet" href="style.css" />
+  </head>
+
+  <body>
+    <div class="terrain"></div>
+    <div class="vignette"></div>
+
+    <div class="shell">
+      <header>
+        <div class="brand">
+          <div class="brand-mark">
+            <svg viewBox="0 0 24 24" fill="none">
+              <path
+                d="M12 2L14.8 8.5L21.5 11L14.8 13.5L12 20L9.2 13.5L2.5 11L9.2 8.5L12 2Z"
+                fill="#55D6D0"
+              />
+              <circle cx="12" cy="11" r="2.3" fill="#071017" />
+            </svg>
+          </div>
+
+          <div class="brand-text">
+            <div class="brand-text-header">
+              <div class="brand-pulse-dot"></div>
+              <h1>SAR <span>Ground Station</span></h1>
+            </div>
+            <p>Drone telemetry and snapshot monitoring</p>
+          </div>
+        </div>
+
+        <div class="telemetry">
+          <div class="pill">
+            <span class="dot" id="lora-dot"></span> LoRa
+            <strong id="tel-lora">WAITING</strong>
+          </div>
+          <div class="pill">
+            <span class="dot" id="gps-dot"></span> GPS
+            <strong id="tel-gps">N/A</strong>
+          </div>
+          <div class="pill">
+            <span class="dot" id="batt-dot"></span> Battery
+            <strong id="tel-batt">N/A</strong>
+          </div>
+          <div class="pill">
+            <span class="dot" id="alt-dot"></span> Altitude
+            <strong id="tel-alt">N/A</strong>
+          </div>
+          <div class="clock-wrapper">
+            <div class="clock" id="clock">--:--:--</div>
+            <div class="clock-label">LOCAL TIME</div>
+          </div>
+        </div>
+      </header>
+
+      <div class="system-strip">
+        <div class="system-title">SAR DRONE GROUND STATION</div>
+        <div class="system-status-row">
+          <span class="system-badge" id="modeBadge">REAL MODE</span>
+          <span class="system-badge status-neutral" id="systemStatus"
+            >WAITING FOR CONNECTION</span
+          >
+        </div>
+      </div>
+
+      <main class="real-dashboard">
+        <section class="main-panel">
+          <div class="panel-head">
+            <h3>System Status</h3>
+            <span class="count" id="frame-count">WAITING</span>
+          </div>
+
+          <div class="status-grid">
+            <div class="board-card status-card">
+              <div class="card-header">
+                <span class="card-label">Connection Chain</span>
+                <span class="chip" id="chainState">WAITING</span>
+              </div>
+              <div class="chain">
+                <span class="chain-node">Raspberry Pi</span>
+                <span class="chain-arrow">↓</span>
+                <span class="chain-node">ESP32 #1</span>
+                <span class="chain-arrow">↓</span>
+                <span class="chain-node">LoRa</span>
+                <span class="chain-arrow">↓</span>
+                <span class="chain-node">ESP32 #2</span>
+                <span class="chain-arrow">↓</span>
+                <span class="chain-node">USB Serial</span>
+                <span class="chain-arrow">↓</span>
+                <span class="chain-node">Ground Station</span>
+              </div>
+            </div>
+
+            <div class="board-card serial-card">
+              <div class="card-header">
+                <span class="card-label">Serial Connection</span>
+                <span class="chip" id="serialStatusChip">DISCONNECTED</span>
+              </div>
+
+              <div class="button-row">
+                <button
+                  id="connectSerialBtn"
+                  class="control-btn primary"
+                  type="button"
+                >
+                  CONNECT SERIAL
+                </button>
+                <button
+                  id="disconnectSerialBtn"
+                  class="control-btn"
+                  type="button"
+                >
+                  DISCONNECT
+                </button>
+                <button id="clearLogBtn" class="control-btn" type="button">
+                  CLEAR LOG
+                </button>
+              </div>
+
+              <div class="stats-grid">
+                <div>
+                  <span>Serial</span
+                  ><strong id="serialStateText">DISCONNECTED</strong>
+                </div>
+                <div>
+                  <span>Baud</span><strong id="baudValue">115200</strong>
+                </div>
+                <div>
+                  <span>Packets</span><strong id="packetsReceived">0</strong>
+                </div>
+                <div>
+                  <span>Images</span><strong id="imagesReceived">0</strong>
+                </div>
+                <div>
+                  <span>CRC errors</span><strong id="crcErrors">0</strong>
+                </div>
+                <div>
+                  <span>Invalid</span><strong id="invalidPackets">0</strong>
+                </div>
+                <div>
+                  <span>Bytes</span><strong id="bytesReceived">0</strong>
+                </div>
+                <div>
+                  <span>Last packet</span
+                  ><strong id="lastPacketTime">--:--:--</strong>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="status-grid lower-grid">
+            <div class="board-card telemetry-card">
+              <div class="card-header">
+                <span class="card-label">Live Telemetry</span>
+                <span class="chip" id="telemetryStateChip">WAITING</span>
+              </div>
+              <div class="metric-grid">
+                <div class="metric">
+                  <span>Victim Count</span
+                  ><strong id="telemetryVictimCount">N/A</strong>
+                </div>
+                <div class="metric">
+                  <span>Confidence</span
+                  ><strong id="telemetryConfidence">N/A</strong>
+                </div>
+                <div class="metric">
+                  <span>Detection</span
+                  ><strong id="telemetryStatus">WAITING FOR DATA</strong>
+                </div>
+                <div class="metric">
+                  <span>GPS Lat</span><strong id="telemetryGpsLat">N/A</strong>
+                </div>
+                <div class="metric">
+                  <span>GPS Lon</span><strong id="telemetryGpsLon">N/A</strong>
+                </div>
+                <div class="metric">
+                  <span>Last Update</span
+                  ><strong id="telemetryLastUpdate">N/A</strong>
+                </div>
+              </div>
+            </div>
+
+            <div class="board-card detection-card">
+              <div class="card-header">
+                <span class="card-label">Detection Status</span>
+                <span class="chip" id="detectionChip">WAITING FOR DATA</span>
+              </div>
+              <div class="detection-readout" id="detectionReadout">
+                NO DATA RECEIVED
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-head snapshot-head">
+            <h3>Latest Received Snapshot</h3>
+            <span class="count" id="snapshotStatusText"
+              >WAITING FOR SNAPSHOT</span
+            >
+          </div>
+
+          <div class="board-card snapshot-card">
+            <div class="snapshot-stage">
+              <div class="snapshot-placeholder" id="snapshotPlaceholder">
+                WAITING FOR SNAPSHOT
+              </div>
+              <img id="receivedImage" alt="Latest received snapshot" hidden />
+            </div>
+            <div class="snapshot-meta">
+              <div>
+                <span>Image ID</span><strong id="snapshotImageId">N/A</strong>
+              </div>
+              <div>
+                <span>Chunks</span><strong id="snapshotChunks">0</strong>
+              </div>
+              <div>
+                <span>Size</span><strong id="snapshotSize">0 KB</strong>
+              </div>
+              <div>
+                <span>Received</span><strong id="snapshotReceived">N/A</strong>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <aside class="right-panel">
+          <div class="board-card path-card">
+            <div class="card-header">
+              <span class="card-label">Search Area / Path</span>
+              <span class="chip" id="pathChip">WAITING</span>
+            </div>
+            <div class="search-area" id="searchArea">
+              <div class="path-empty" id="pathEmpty">WAITING FOR PATH DATA</div>
+              <svg
+                id="pathSvg"
+                viewBox="0 0 100 100"
+                preserveAspectRatio="none"
+                aria-label="Telemetry path view"
+              ></svg>
+            </div>
+          </div>
+
+          <div class="board-card packet-card">
+            <div class="card-header">
+              <span class="card-label">Packet Monitor</span>
+              <span class="chip" id="packetMonitorChip">IDLE</span>
+            </div>
+            <div class="packet-grid">
+              <div>
+                <span>Last Packet Type</span
+                ><strong id="lastPacketType">N/A</strong>
+              </div>
+              <div>
+                <span>Last Packet Size</span
+                ><strong id="lastPacketSize">0 bytes</strong>
+              </div>
+              <div>
+                <span>Last Image ID</span><strong id="lastImageId">N/A</strong>
+              </div>
+              <div>
+                <span>Last Chunk</span><strong id="lastChunkInfo">N/A</strong>
+              </div>
+              <div>
+                <span>CRC</span><strong id="packetCrcState">N/A</strong>
+              </div>
+            </div>
+          </div>
+
+          <div class="board-card log-card">
+            <div class="card-header">
+              <span class="card-label">Event Log</span>
+              <span class="chip" id="logCount">0</span>
+            </div>
+            <ul id="eventLog" class="event-log"></ul>
+          </div>
+        </aside>
+      </main>
+
+      <footer>
+        <span>AEGIS FIELD CONSOLE <code>SIH-177</code></span>
+        <span>EDGE AI · AUTONOMOUS SAR</span>
+      </footer>
+    </div>
+
+    <script src="script.js"></script>
+  </body>
+</html>

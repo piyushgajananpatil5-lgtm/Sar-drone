@@ -41,7 +41,7 @@ def run(config_path: str | Path = "config/config.yaml") -> None:
             raise OSError(f"unable to open camera/video source {source!r}")
     serial_config = config["serial"]
     sender = LoRaSender(**{key: value for key, value in serial_config.items() if key != "enabled"})
-    frames, frame_index = [], 0
+    frames, frame_index, previous_result = [], 0, {"victim_count": 0, "confidence": 0.0, "coordinates": [], "path": [], "detections": []}
     try:
         while True:
             if single_frame is not None:
@@ -60,31 +60,45 @@ def run(config_path: str | Path = "config/config.yaml") -> None:
             max_buffer = stitching_config.get("max_buffer_frames", stitching_config["interval_frames"])
             if len(frames) > max_buffer:
                 frames.pop(0)
-            detections = detector.predict(frame)
+
+            detection_source = frame
+            if len(frames) >= stitching_config.get("min_frames", 2):
+                try:
+                    detection_source = stitcher(frames)
+                    cv2.imwrite(str(results_dir / "latest_panorama.jpg"), detection_source)
+                except (RuntimeError, ValueError):
+                    detection_source = frames[-1]
+            detections = detector.predict(detection_source)
             compact = make_compact_output(detections)
-            cost_grid = detections_to_cost_grid(detections, (32, 32))
+            cost_grid = detections_to_cost_grid(detections, (32, 32), image_size=(detection_source.shape[1], detection_source.shape[0]))
             cells = find_path(cost_grid, (0, 0), (31, 31))
+            if not cells:
+                cells = []
             waypoints = [[pipeline["gps_origin"][0], pipeline["gps_origin"][1], row, column] for row, column in cells]
+            current_result = {
+                "victim_count": len(detections),
+                "confidence": max((float(item.confidence) for item in detections), default=0.0),
+                "coordinates": [item.bbox for item in detections],
+                "path": cells,
+                "detections": [item.as_dict() for item in detections],
+            }
+            previous_result = current_result
             if serial_config.get("enabled", False) and frame_index % pipeline["send_every_n_frames"] == 0:
                 try:
                     sender.send_event("detections", pipeline["gps_origin"], [item.as_dict() for item in detections], waypoints)
-                    sender.send_compact(compact)  # Sender appends the '_' delimiter.
+                    sender.send_compact(compact)
                 except OSError as error:
                     print(f"LoRa unavailable ({error}); continuing without telemetry.")
                     serial_config["enabled"] = False
             interval = stitching_config["interval_frames"]
             if frame_index % interval == 0 and len(frames) >= stitching_config["min_frames"]:
-                try:
-                    cv2.imwrite(str(results_dir / "latest_panorama.jpg"), stitcher(frames))
-                except RuntimeError:
-                    pass
                 frames.clear()
             print({"detections": [item.as_dict() for item in detections], "compact": compact})
             if pipeline.get("display", False):
-                cv2.imshow("SAR drone", frame)
+                cv2.imshow("SAR drone", detection_source)
                 if cv2.waitKey(1) & 0xFF == ord("q"):
                     break
-            if capture is None:  # A still-image source is processed once.
+            if capture is None:
                 break
     finally:
         sender.close()

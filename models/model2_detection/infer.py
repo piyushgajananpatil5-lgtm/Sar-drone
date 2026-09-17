@@ -44,14 +44,14 @@ def _confidence(detection: Detection | Mapping[str, Any]) -> float:
 
 
 def make_compact_output(detections: list[Detection] | list[Mapping[str, Any]]) -> str:
-    """Return ``_CCPPP``: leading underscore, 2-digit count, 3-digit highest-confidence percentage."""
+    """Return a canonical five-digit compact detection packet: ``NNPPP``."""
     count = len(detections)
     if count > 99:
         raise ValueError("compact output supports at most 99 detections")
     if count == 0:
-        return "_00000"
+        return "00000"
     percent = round(max(0.0, min(1.0, max(_confidence(item) for item in detections))) * 100)
-    return f"_{count:02d}{percent:03d}"
+    return f"{count:02d}{percent:03d}"
 
 
 class Detector:
@@ -134,7 +134,7 @@ def main() -> None:
     detector = Detector.from_config(config)
     for _, detections in infer_source(detector, source):
         compact = make_compact_output(detections)
-        print({"detections": [item.as_dict() for item in detections], "compact": compact + "_"})
+        print({"detections": [item.as_dict() for item in detections], "compact": compact})
 
 
 if __name__ == "__main__":

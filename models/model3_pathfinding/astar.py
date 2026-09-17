@@ -62,11 +62,16 @@ def find_path(cost_grid: Grid, start: Cell, goal: Cell, *, obstacle_cost: float 
     return []
 
 
-def detections_to_cost_grid(detections: Iterable[object], grid_shape: tuple[int, int]) -> list[list[float]]:
-    """Convert victim detections into a cost grid with victim cells marked as hazards."""
+def detections_to_cost_grid(detections: Iterable[object], grid_shape: tuple[int, int], *, image_size: tuple[int, int] | None = None) -> list[list[float]]:
+    """Convert victim detections into a 32x32 cost grid using image-space pixel coordinates."""
     rows, columns = grid_shape
     if rows <= 0 or columns <= 0:
         raise ValueError("grid_shape must contain positive dimensions")
+    if image_size is None:
+        image_size = (columns, rows)
+    image_width, image_height = image_size
+    if image_width <= 0 or image_height <= 0:
+        raise ValueError("image_size must contain positive dimensions")
     grid = [[0.0 for _ in range(columns)] for _ in range(rows)]
 
     for detection in detections:
@@ -77,19 +82,20 @@ def detections_to_cost_grid(detections: Iterable[object], grid_shape: tuple[int,
             bbox = detection.get("bbox")
             if class_name != "victim" or not isinstance(bbox, (list, tuple)) or len(bbox) != 4:
                 continue
-            center_x = float(bbox[0]) + float(bbox[2])
-            center_y = float(bbox[1]) + float(bbox[3])
-            center_x /= 2.0
-            center_y /= 2.0
+            x1, y1, x2, y2 = (float(value) for value in bbox)
         else:
             class_name = str(getattr(detection, "class_name", "")).lower()
             if class_name != "victim":
                 continue
-            center_x = (float(getattr(detection, "x1")) + float(getattr(detection, "x2"))) / 2.0
-            center_y = (float(getattr(detection, "y1")) + float(getattr(detection, "y2"))) / 2.0
+            x1 = float(getattr(detection, "x1"))
+            y1 = float(getattr(detection, "y1"))
+            x2 = float(getattr(detection, "x2"))
+            y2 = float(getattr(detection, "y2"))
 
-        x_index = int(round((center_x / max(columns, 1)) * (columns - 1)))
-        y_index = int(round((center_y / max(rows, 1)) * (rows - 1)))
+        center_x = (x1 + x2) / 2.0
+        center_y = (y1 + y2) / 2.0
+        x_index = int(round((center_x / image_width) * (columns - 1)))
+        y_index = int(round((center_y / image_height) * (rows - 1)))
         x_index = max(0, min(columns - 1, x_index))
         y_index = max(0, min(rows - 1, y_index))
         grid[y_index][x_index] = 100.0

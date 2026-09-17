@@ -1,6 +1,8 @@
 """Portable module tests; no camera or serial hardware is required."""
 from __future__ import annotations
 
+import struct
+import zlib
 from pathlib import Path
 
 import cv2
@@ -8,7 +10,8 @@ import numpy as np
 import pytest
 import yaml
 
-from comms.lora_send import LoRaSender
+from comms.lora_send import (LoRaSender, chunk_jpeg, decode_telemetry,
+                            encode_telemetry, reassemble_jpeg)
 from models.model1_stitching.stitch import Stitcher
 from models.model2_detection.infer import Detection, Detector, make_compact_output
 from models.model3_pathfinding.astar import detections_to_cost_grid, find_path
@@ -27,16 +30,16 @@ def test_config_loading() -> None:
 
 
 @pytest.mark.parametrize(("detections", "expected"), [
-    ([], "_00000"), ([record(0.91)], "_01091"),
-    ([record(0.65), record(0.40)], "_02065"),
-    ([record(0.08)] * 5, "_05008"),
-    ([record(0.63), record(0.87), record(0.72)], "_03087"),
+    ([], "00000"), ([record(0.91)], "01091"),
+    ([record(0.65), record(0.40)], "02065"),
+    ([record(0.08)] * 5, "05008"),
+    ([record(0.63), record(0.87), record(0.72)], "03087"),
 ])
 def test_compact_output_formats(detections: list[dict[str, object]], expected: str) -> None:
     result = make_compact_output(detections)
     assert result == expected
-    assert isinstance(result, str) and len(result) == 6
-    assert result.startswith("_") and result[1:].isdigit()
+    assert isinstance(result, str) and len(result) == 5
+    assert result.isdigit()
 
 
 def test_detection_schema() -> None:
@@ -74,7 +77,7 @@ def test_astar_and_detection_grid() -> None:
     assert path[0] == (0, 0) and path[-1] == (4, 4)
     victim_grid = detections_to_cost_grid([record(0.9)], (4, 4))
     assert len(victim_grid) == 4
-    assert victim_grid[0][0] == 0.0
+    assert victim_grid[2][2] == 100.0
     assert any(cell >= 100.0 for row in victim_grid for cell in row)
 
 
@@ -94,3 +97,37 @@ def test_lora_without_hardware() -> None:
     with pytest.raises(ValueError):
         sender.send_compact("123")
     assert LoRaSender.send_compact.__defaults__ == (b"_",)
+
+
+def test_telemetry_packet_round_trip() -> None:
+    payload = {"event": "detections", "victim_count": 2, "confidence": 0.91, "path": [[0, 0], [1, 1]]}
+    encoded = encode_telemetry(payload)
+    assert encoded[:4] == b"SAR1"
+    decoded = decode_telemetry(encoded)
+    assert decoded["victim_count"] == 2
+    assert decoded["confidence"] == 0.91
+    assert decoded["path"] == [[0, 0], [1, 1]]
+
+
+def test_jpeg_chunk_round_trip() -> None:
+    image = b"\xff\xd8JPEGDATA\xff\xd9" * 8
+    chunks = chunk_jpeg(image, image_id=7, max_chunk_size=20)
+    assert chunks
+    assert all(len(chunk) >= 13 for chunk in chunks)
+    packet_type, image_id, chunk_index, total_chunks, payload_length, chunk_crc = struct.unpack("!BHHHHI", chunks[0][:13])
+    assert packet_type == 0x11
+    assert image_id == 7
+    assert total_chunks == len(chunks)
+    assert payload_length == len(chunks[0][13:])
+    assert chunk_crc == (zlib.crc32(chunks[0][13:]) & 0xFFFFFFFF)
+    assert reassemble_jpeg(chunks) == image
+
+    corrupted = bytearray(chunks[0])
+    corrupted[-1] ^= 0xFF
+    assert reassemble_jpeg([bytes(corrupted)] + chunks[1:]) == b""
+
+
+def test_detection_grid_uses_image_size() -> None:
+    victim = {"class_name": "victim", "bbox": [100.0, 120.0, 250.0, 200.0]}
+    grid = detections_to_cost_grid([victim], (32, 32), image_size=(400, 300))
+    assert grid[17][14] == 100.0
